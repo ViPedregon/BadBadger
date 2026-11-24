@@ -15,6 +15,7 @@ from badbadger.engine.knowledge import grounded_claim, guard_response, inspectio
 
 
 _GRAIN_GUARD_ALIASES = ("arrange a guard", "arrange a guard for the wagons")
+_BLACKBARROW_AUTHORED_ORDERS = frozenset({"controlled_crossing", "high_track", "hold_convoy", "guard_grain"})
 
 
 class DialogueService:
@@ -240,9 +241,11 @@ class DialogueService:
     def _blackbarrow_order_response(self, context, text: str) -> NPCResponse | None:
         if self.repository.scenario_id != "blackbarrow-north-road-0.1":
             return None
+        # Chapter-critical, explicit orders must work even without a dialogue
+        # provider. Availability, consent and resolution still use the engine.
         for action in context.available_actions:
             action_id = action.get("id")
-            if action_id in {"high_track", "guard_grain"} and self._interaction_requested(
+            if action_id in _BLACKBARROW_AUTHORED_ORDERS and self._interaction_requested(
                 context.available_actions, action_id, text, context.npc_id, context.name,
             ):
                 return NPCResponse(

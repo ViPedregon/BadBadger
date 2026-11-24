@@ -1,0 +1,64 @@
+# Verification and roadmap
+
+## Baseline audit
+
+- Original dialogue/CLI prototype shipped through [PR #1](https://github.com/ViPedregon/BadBadger/pull/1).
+  October development added a persisted browser application and Blackbarrow;
+  `19837ce` merged beta play, tester isolation and recovery. November main
+  added shared-save backup and order handling, ending at `772ae3b`.
+- `feature/character-order-decisions` at `8e8d4d0` is three commits and
+  roughly 1,158 insertions ahead of that main baseline. It adds companion
+  profiles, plan discussions, conditioned decisions and persuasion. Do not
+  infer that a later commit date means these behaviors run in production.
+- On November 24, 2026, [Render health](https://badbadger.onrender.com/healthz)
+  replied HTTP 200 with `{"status":"ok"}`; the [game entry](https://badbadger.onrender.com/)
+  replied HTTP 401 with a Basic auth challenge. This verifies reachability
+  and an access gate, not deployed SHA or gameplay. No production game
+  action, deployment or data access was performed. `render.yaml` defines a
+  persistent disk and sets auto-deploy off; dashboard settings remain unverified.
+- Existing sources: [chapter](../../BLACKBARROW.md), [beta roadmap](../../BETA-ROADMAP.md),
+  [playtest](../../PLAYTEST.md), [technical testing](../../TESTING.md),
+  [browser](../../WEB.md), and [service](../../SERVICE.md).
+
+## Verification ledger: November 24
+
+| Revision | Evidence | Limit |
+|---|---|---|
+| `772ae3b` (main) | [Hosted beta checks passed](https://github.com/ViPedregon/BadBadger/actions/runs/41744072047). Local pinned runtime: 191 passed out of 200 collected. | 8 browser setup errors: this container denies the Chromium Unix socket; 1 optional Caddy skip. |
+| `8e8d4d0` (companion development) | [Hosted beta checks passed](https://github.com/ViPedregon/BadBadger/actions/runs/43512555597). Local pinned runtime: 205 passed out of 218 collected. | 12 browser setup errors for the same environment restriction; 1 Caddy skip. This does not establish integration readiness. |
+| `dottie/playable-baseline` | Local pinned runtime: 192 passed out of 201 collected, including a new HTTP test: all three displayed convoy orders choose the right route during a provider timeout, questions still do not commit, and retry does not double-apply. On the base revision the two Horace cases fail. | 8 Chromium setup errors, 1 Caddy skip. Run branch CI before calling browser regression verification complete. Production unchanged. |
+
+## Repeatable verification strategy
+
+1. Use an isolated checkout and temporary saves. Start with the test setup in
+   [TESTING.md](../../TESTING.md). For platform parity, use Python 3.12,
+   the deployment requirements, the web test extra and Chromium.
+   Do not pass a real AI key. Before fixing a defect, reproduce it on the
+   recorded base; add a focused test that fails pre-fix and passes post-fix.
+2. Run `python -m unittest discover -s tests -v` with Chromium and optional
+   AI dependencies installed. Separate real-browser results from mocked
+   provider and engine results; record exact skips and reasons. Caddy is
+   optional locally; run its HTTPS drill before treating a new deployment
+   path as proven.
+3. Browser release smoke: in separate fresh saves, play controlled crossing,
+   high track (with and without grain guard) and hold. Confirm visible
+   guidance, an attributable outcome with its cost, chapter end and persisted
+   recap after reopening. At least once restart the server and restore/resume;
+   also exercise question versus consent and a failed provider. Expected
+   costs and supported commands are in [BLACKBARROW.md](../../BLACKBARROW.md).
+4. Check Windows and Linux CI for the candidate SHA; a configured workflow
+   is not a green run. Do not use deployment or paid workflows for routine
+   verification. Use local fixtures, not production state.
+5. Record SHA, environment, command, tests passed/failed/skipped, observed user
+   result, and remaining gaps. A production smoke test requires authorized
+   isolated access that does not change the owner's save. Promotion itself
+   requires explicit approval.
+
+## Roadmap, gated by outcomes
+
+| Stage | Goal | Exit criterion |
+|---|---|---|
+| 1 · Stabilize | Finish the existing North Road loop | Provider-outage order regression covered; all three routes finish from the browser; recovery proven; no known P0/P1 |
+| 2 · Make choices legible | Give each companion a clear point of view and make costs easy to understand | Uncoached player finishes and explains choice, costs and autonomy; incorporate only companion branch changes with demonstrated benefit |
+| 3 · Prepare closed beta | Protect saves and keep test access, rollback and usage predictable | Deployed revision identified, isolated recovery drill verified, usage and any owner decisions documented; seek approval before production actions |
+| 4 · Consider expansion | Decide what chapter or consequence players want next | Observed play evidence and explicit scope decision; no campaign expansion before that |

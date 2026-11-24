@@ -32,8 +32,9 @@ class WebAITests(unittest.TestCase):
         self.backend_factory = self.enterContext(patch("badbadger.agents.openai_client.OpenAIResponsesClient", return_value=self.backend))
         self.intent_factory = self.enterContext(patch("badbadger.agents.openai_intent.OpenAIIntentInterpreter", return_value=self.intent))
 
-    def client(self, offline=False):
-        app = create_app(self.database, "test-password-more-than-24-chars", "http://localhost", offline=offline)
+    def client(self, offline=False, scenario="relay_crisis"):
+        app = create_app(self.database, "test-password-more-than-24-chars", "http://localhost",
+                         offline=offline, scenario=scenario)
         client = self.enterContext(TestClient(app, base_url="http://localhost"))
         client.auth = ("victor", "test-password-more-than-24-chars")
         client.headers.update({"Origin": "http://localhost", "X-BadBadger-Request": "turn"})
@@ -70,6 +71,37 @@ class WebAITests(unittest.TestCase):
         self.assertNotIn("private provider diagnostics", result.text)
         with GameRepository(self.database) as repository:
             self.assertEqual(repository.current_time, 0)
+
+    def test_blackbarrow_suggested_orders_resolve_while_dialogue_provider_is_down(self):
+        self.backend.respond.side_effect = TimeoutError("provider unavailable")
+        for index, (npc, label, outcome, consequence) in enumerate((
+            ("Horace", "Oversee a controlled crossing", "controlled_crossing", "spare security capacity"),
+            ("Horace", "Hold the convoy", "hold_convoy", "deliveries are delayed"),
+            ("Matilda", "Guide the high track", "high_track", "grain wagons remain"),
+        )):
+            with self.subTest(outcome=outcome):
+                self.database = Path(self.temp.name) / f"blackbarrow-{index}.db"
+                client = self.client(scenario="blackbarrow")
+                view = client.get("/api/game").json()
+                self.assertEqual(view["dialogue_mode"], "ai")
+                command = next(item["command"] for item in view["guidance"]["suggestions"]
+                               if label in item["label"] and item["consequential"])
+                question = self.submit(client, f"ask {npc} why we should {label.lower()}")
+                self.assertIn("temporarily unavailable", question.text)
+                with GameRepository(self.database) as repository:
+                    self.assertFalse(repository.get_fact("chapter", "resolved"))
+                    self.assertEqual(repository.current_time, 0)
+                payload = {"request_id": "order", "command": command, "expected_revision": 1}
+                result = client.post("/api/turn", json=payload)
+                self.assertEqual(result.status_code, 200)
+                self.assertIn(consequence, result.text)
+                self.assertEqual(client.post("/api/turn", json=payload).json(), result.json())
+                view = client.get("/api/game").json()
+                self.assertEqual(view["guidance"]["phase"], "aftermath")
+                self.assertIn("You asked", " ".join(view["guidance"]["recap"]))
+                with GameRepository(self.database) as repository:
+                    self.assertEqual(repository.get_fact("chapter", "outcome"), outcome)
+                    self.assertEqual(repository.current_time, 1)
 
     def test_model_cannot_invent_destination(self):
         self.intent.interpret.return_value = PlayerIntent("move", target_id="invented-place")
