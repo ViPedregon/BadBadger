@@ -28,6 +28,13 @@
 | `8e8d4d0` (companion development) | [Hosted beta checks passed](https://github.com/ViPedregon/BadBadger/actions/runs/43512555597). Local pinned runtime: 205 passed out of 218 collected. | 12 browser setup errors for the same environment restriction; 1 Caddy skip. This does not establish integration readiness. |
 | `dottie/playable-baseline` | Local pinned runtime: 192 passed out of 201 collected, including a new HTTP test: all three displayed convoy orders choose the right route during a provider timeout, questions still do not commit, and retry does not double-apply. On the base revision the two Horace cases fail. | 8 Chromium setup errors, 1 Caddy skip. Run branch CI before calling browser regression verification complete. Production unchanged. |
 
+## Verification ledger: November 26
+
+- Baseline `ae36a0c`: [beta checks 45491495277](https://github.com/ViPedregon/BadBadger/actions/runs/45491495277) completed successfully on Ubuntu and Windows. Ubuntu ran 201 tests, with only the optional Caddy deployment drill skipped. D01's provider-timeout regression passed in the HTTP suite; do not infer that this was a live provider test.
+- Browser route gate `91f6847` on `dottie/browser-route-gate`: four independent Playwright journeys start the chapter through the browser and click visible suggestions for crossing, holding, and the high track with and without a grain guard. They assert the route-specific cost, disappearance of competing choices, correct optional-guard result, and the same completed recap after a web-server restart and reload. Existing retry and archive tests are unchanged.
+- Local Python 3.12 sweep: 205 collected, 190 passed, 3 optional skips (Caddy and two OpenAI SDK wiring checks), 12 browser setup errors because the system Chromium launcher points to a missing executable. The environment rejected the Playwright download (HTTP 403). No local browser assertion passed in that environment.
+- The new revision's [standard Windows/Ubuntu browser CI](https://github.com/ViPedregon/BadBadger/actions/runs/45862236498) is pending verification. Do not close the browser gate until the four journeys pass on the candidate revision. Then prioritize a read-only identification of the deployed revision and safe smoke path (D02). Uncoached play and production verification remain open; no deploy, merge or production save changed.
+
 ## Repeatable verification strategy
 
 1. Use an isolated checkout and temporary saves. Start with the test setup in
