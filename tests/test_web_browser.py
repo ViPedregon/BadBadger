@@ -201,6 +201,93 @@ class BrowserTests(unittest.TestCase):
         for hidden in ("Alden", "Brenner", "Elena", "Valenbruck", "author_notes"):
             self.assertNotIn(hidden, public)
 
+    NORTH_ROAD_ORDERS = (
+        "tell Captain Horace oversee a controlled crossing",
+        "tell Matilda Ash guide the high track",
+        "tell Captain Horace hold the convoy",
+    )
+    NORTH_ROAD_GUARD = "tell Captain Horace arrange a guard for the grain"
+
+    def suggestion(self, command):
+        return self.page.locator(f'button[data-command="{command}"]')
+
+    def submit_suggestion(self, command):
+        self.suggestion(command).click()
+        expect(self.page.locator("#command")).to_have_value(command)
+        self.page.locator("#send").click()
+        expect(self.page.locator("#notice")).to_have_text("Saved.")
+
+    def play_north_road(self, order, cost, *, high_track=False, guard=False):
+        # setUp gives every test an independent DB and browser context.
+        self.page.locator("#chapter-selection").select_option("blackbarrow")
+        self.page.once("dialog", lambda dialog: dialog.accept())
+        self.page.locator("#new-game").click()
+        expect(self.page.locator("#notice")).to_contain_text("New game started")
+        expect(self.page.locator("h1")).to_have_text("Blackbarrow: The North Road")
+        stages = self.page.locator("#objective-stages")
+        recap = self.page.locator("#recap")
+        expect(stages).to_contain_text("available")
+        expect(self.page.locator(".player")).to_have_count(0)
+        for choice in self.NORTH_ROAD_ORDERS:
+            expect(self.suggestion(choice)).to_be_visible()
+        expect(self.suggestion(self.NORTH_ROAD_GUARD)).to_have_count(0)
+
+        self.suggestion(order).click()
+        expect(self.page.locator("#command")).to_have_value(order)
+        expect(self.page.locator("#notice")).to_contain_text("irreversible if accepted")
+        expect(self.page.locator(".player")).to_have_count(0)
+        self.page.locator("#send").click()
+        expect(self.page.locator("#notice")).to_have_text("Saved.")
+        expect(stages).to_contain_text("completed")
+        expect(recap).to_contain_text(cost)
+        for choice in self.NORTH_ROAD_ORDERS:
+            expect(self.suggestion(choice)).to_have_count(0)
+
+        if high_track:
+            expect(self.suggestion(self.NORTH_ROAD_GUARD)).to_be_visible()
+            expect(stages).to_contain_text("available")
+            if guard:
+                self.submit_suggestion(self.NORTH_ROAD_GUARD)
+                expect(recap).to_contain_text("grain is guarded, not delivered")
+                expect(self.suggestion(self.NORTH_ROAD_GUARD)).to_have_count(0)
+        else:
+            expect(self.suggestion(self.NORTH_ROAD_GUARD)).to_have_count(0)
+
+        self.page.get_by_role("button", name="Finish aftermath").click()
+        self.page.locator("#send").click()
+        expect(self.page.locator("#notice")).to_have_text("Saved.")
+        expect(self.page.locator("#phase")).to_contain_text("chapter is complete")
+        expect(recap).to_contain_text(cost)
+        expect(recap).to_contain_text("You asked")
+        expect(self.page.locator(".player")).to_have_count(3 if guard else 2)
+        if high_track:
+            if guard:
+                expect(recap).to_contain_text("grain is guarded, not delivered")
+                expect(stages).not_to_contain_text("not completed")
+            else:
+                expect(stages).to_contain_text("not completed")
+        saved_recap = recap.inner_text()
+        self.stop_server()
+        self.start_server()
+        self.page.reload()
+        expect(self.page.locator("#phase")).to_contain_text("chapter is complete")
+        expect(recap).to_have_text(saved_recap)
+        expect(self.page.locator(".player")).to_have_count(3 if guard else 2)
+
+    def test_north_road_controlled_crossing(self):
+        self.play_north_road(self.NORTH_ROAD_ORDERS[0], "cost of spare security capacity")
+
+    def test_north_road_high_track_without_guard(self):
+        self.play_north_road(self.NORTH_ROAD_ORDERS[1], "grain wagons remain on the wrong side",
+                             high_track=True)
+
+    def test_north_road_high_track_with_guard(self):
+        self.play_north_road(self.NORTH_ROAD_ORDERS[1], "grain wagons remain on the wrong side",
+                             high_track=True, guard=True)
+
+    def test_north_road_hold(self):
+        self.play_north_road(self.NORTH_ROAD_ORDERS[2], "food and fuel come out of household stores")
+
     def test_archive_resume_cancel_and_lost_response_recovery(self):
         self.command("go to Relay Chamber")
         self.page.once("dialog", lambda dialog: dialog.accept())
